@@ -10,6 +10,7 @@ import type {
   LineInput,
   PolylineInput,
   PolylineVertexInput,
+  TextInput,
   Vec2,
 } from "lineadraw";
 import { sub, add, scale, norm, len, rotate } from "lineadraw/helpers";
@@ -22,7 +23,9 @@ export default defineBlock({
   // 1.1.0: the bar is an editable point list (add / remove points).
   // 1.2.0: Align — the thick bar left / centre / right of the picked points.
   // 1.2.1: Align shows as buttons.
-  version: "1.2.1",
+  // 1.3.0: Scale — the end ticks have a paper length (2.5 mm × Scale), no
+  // longer four bar diameters; Dimensions — each leg's length beside it.
+  version: "1.3.0",
   authors: ["Linea Team"],
   tags: ["structural", "concrete", "reinforcement", "rebar"],
   params: [
@@ -49,8 +52,28 @@ export default defineBlock({
       options: ["Left", "Center", "Right"],
       display: "buttons",
     },
+    {
+      // Each leg's length (between its picked points) written beside it.
+      name: "showDimensions",
+      label: "Dimensions",
+      type: "boolean",
+      default: false,
+    },
+    {
+      // The drawing scale the end ticks and the dimension texts are sized
+      // for: a tick prints TICK_PAPER_MM long and the text TEXT_PAPER_MM
+      // high through a 1:Scale viewport.
+      name: "scale",
+      label: "Scale",
+      type: "number",
+      default: 20,
+      min: 0.1,
+    },
   ],
-  paramVisibility: ({ params }) => ({ align: params.showThickness }),
+  paramVisibility: ({ params }) => ({
+    align: params.showThickness,
+    scale: !params.showThickness || params.showDimensions,
+  }),
   inputs: [{ name: "path", label: "Bar points", type: "points", min: 2 }],
   // A classic U-bar.
   previewInputs: {
@@ -70,6 +93,59 @@ export default defineBlock({
     }
     if (pts.length < 2) return [];
 
+    // Leg lengths, always on the OUTER side of the bent shape (the convex
+    // side of the leg's own bends; a leg bent both ways, or a straight bar,
+    // follows the bar's overall turn), one text height clear of the bar.
+    const h = Number(params.size) / 2;
+    const textH = TEXT_PAPER_MM * params.scale;
+    const shift = !params.showThickness
+      ? 0
+      : params.align === "Left"
+        ? h
+        : params.align === "Right"
+          ? -h
+          : 0;
+    // +1 = the bar turns left at point i (0 at the ends and when straight).
+    const turn = pts.map((p, i) => {
+      if (i === 0 || i === pts.length - 1) return 0;
+      const u = sub(p, pts[i - 1]);
+      const v = sub(pts[i + 1], p);
+      return Math.sign(u.x * v.y - u.y * v.x);
+    });
+    const overall = Math.sign(turn.reduce((a: number, b) => a + b, 0));
+    const dims: TextInput[] = !params.showDimensions
+      ? []
+      : pts.slice(1).map((b, i) => {
+          const a = pts[i];
+          const d = norm(sub(b, a));
+          const ang = Math.atan2(d.y, d.x);
+          // Left (+1) of the leg is outside where the bar turns right.
+          const side = -(Math.sign(turn[i] + turn[i + 1]) || overall) || 1;
+          // The bar's own face on that side (0 for the centerline).
+          const reach = params.showThickness
+            ? Math.max(0, h + side * shift)
+            : 0;
+          return {
+            type: "text",
+            position: add(
+              scale(add(a, b), 0.5),
+              scale(leftNormal(d), side * (reach + textH)),
+            ),
+            content: String(Math.round(len(sub(b, a)))),
+            // Readable left to right, never upside down.
+            rotation:
+              ang > Math.PI / 2 + 1e-9
+                ? ang - Math.PI
+                : ang <= -Math.PI / 2 + 1e-9
+                  ? ang + Math.PI
+                  : ang,
+            hAlign: "center",
+            vAlign: "center",
+            scale: params.scale,
+            styleOverride: { textHeight: TEXT_PAPER_MM },
+          };
+        });
+
     const entry = bendRadii.find((d) => d[0] === params.size);
     const r = entry ? entry[1] : 0;
 
@@ -85,13 +161,17 @@ export default defineBlock({
       // End marks: one 30° tick per end (one-sided arrow), both on the same
       // side of the bar. `into` points from the end back along its segment;
       // the mirrored rotation sign keeps the ticks on one visual side.
-      const size = Number(params.size);
+      const tickLength = TICK_PAPER_MM * params.scale;
       const tick = (end: Vec2, into: Vec2, sign: 1 | -1): LineInput => ({
         type: "line",
         a: end,
-        b: add(end, scale(rotate(norm(into), sign * (Math.PI / 6)), size * 4)),
+        b: add(
+          end,
+          scale(rotate(norm(into), sign * (Math.PI / 6)), tickLength),
+        ),
       });
       return [
+        ...dims,
         line,
         tick(pts[0], sub(pts[1], pts[0]), 1),
         tick(
@@ -106,9 +186,6 @@ export default defineBlock({
     // closing edge is the near end cap. `shift` is where the bar's
     // centerline runs, left (+) of the picked points; the bends are filleted
     // so that the CENTERLINE keeps the bending radius.
-    const h = Number(params.size) / 2;
-    const shift =
-      params.align === "Left" ? h : params.align === "Right" ? -h : 0;
     const elems = buildElements(pts, buildCorners(pts, r, shift));
     const outline: PolylineInput = {
       type: "polyline",
@@ -118,7 +195,7 @@ export default defineBlock({
       ],
       closed: true,
     };
-    return [outline];
+    return [outline, ...dims];
   },
 });
 
@@ -135,6 +212,12 @@ const bendRadii = [
 ] as const;
 
 const EPS = 1e-6;
+
+/** An end tick's length on paper (mm), at the block's Scale. */
+const TICK_PAPER_MM = 2.5;
+
+/** A dimension text's height on paper (mm), at the block's Scale. */
+const TEXT_PAPER_MM = 2.5;
 
 /** Left-hand unit normal of a unit direction. */
 const leftNormal = (d: Vec2): Vec2 => ({ x: -d.y, y: d.x });
