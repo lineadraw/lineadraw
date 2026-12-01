@@ -296,7 +296,7 @@
       "kind": "block",
       "id": "@lineadraw/rebar",
       "name": "Rebar",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "description": "Draws a bent rebar through picked points: the centerline with bending-radius fillets and end ticks, or the true-thickness outline for the selected bar size.",
       "tags": [
         "structural",

@@ -21,7 +21,8 @@ export default defineBlock({
     "Draws a bent rebar through picked points: the centerline with bending-radius fillets and end ticks, or the true-thickness outline for the selected bar size.",
   // 1.1.0: the bar is an editable point list (add / remove points).
   // 1.2.0: Align — the thick bar left / centre / right of the picked points.
-  version: "1.2.0",
+  // 1.2.1: Align shows as buttons.
+  version: "1.2.1",
   authors: ["Linea Team"],
   tags: ["structural", "concrete", "reinforcement", "rebar"],
   params: [
