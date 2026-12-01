@@ -46,6 +46,7 @@ export default defineBlock({
       type: "enum",
       default: "Center",
       options: ["Left", "Center", "Right"],
+      display: "buttons",
     },
   ],
   paramVisibility: ({ params }) => ({ align: params.showThickness }),
