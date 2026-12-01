@@ -13,6 +13,6 @@
     "check:skill": "node scripts/check-skill.mjs"
   },
   "devDependencies": {
-    "lineadraw": "^0.12.0"
+    "lineadraw": "^0.17.0"
   }
 }

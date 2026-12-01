@@ -1,7 +1,8 @@
 // Rebar Block — a bent bar through picked points: the centerline polyline
 // with bending-radius fillets at the corners and a 30° one-sided end tick
 // at each end, or a closed outline (offset ±size/2, flat end caps) when
-// thickness is shown. A corner's bend falls
+// thickness is shown — centred on the picked points, or lying to their left
+// or right (Align). A corner's bend falls
 // back to a sharp corner when its tangent length doesn't fit on the
 // previous segment (minus what the previous bend used) or the next one.
 import { defineBlock } from "lineadraw";
@@ -19,7 +20,8 @@ export default defineBlock({
   description:
     "Draws a bent rebar through picked points: the centerline with bending-radius fillets and end ticks, or the true-thickness outline for the selected bar size.",
   // 1.1.0: the bar is an editable point list (add / remove points).
-  version: "1.1.0",
+  // 1.2.0: Align — the thick bar left / centre / right of the picked points.
+  version: "1.2.0",
   authors: ["Linea Team"],
   tags: ["structural", "concrete", "reinforcement", "rebar"],
   params: [
@@ -36,7 +38,17 @@ export default defineBlock({
       type: "boolean",
       default: true,
     },
+    {
+      // Which side of the picked points the thick bar lies on, looking
+      // along the pick order: Left = the points run along its right edge.
+      name: "align",
+      label: "Align",
+      type: "enum",
+      default: "Center",
+      options: ["Left", "Center", "Right"],
+    },
   ],
+  paramVisibility: ({ params }) => ({ align: params.showThickness }),
   inputs: [{ name: "path", label: "Bar points", type: "points", min: 2 }],
   // A classic U-bar.
   previewInputs: {
@@ -58,9 +70,9 @@ export default defineBlock({
 
     const entry = bendRadii.find((d) => d[0] === params.size);
     const r = entry ? entry[1] : 0;
-    const corners = buildCorners(pts, r);
 
     if (!params.showThickness) {
+      const corners = buildCorners(pts, r, 0);
       const points: PolylineVertexInput[] = [{ ...pts[0], bulge: 0 }];
       for (const c of corners) {
         if (c.kind === "sharp") points.push({ ...c.p, bulge: 0 });
@@ -89,14 +101,18 @@ export default defineBlock({
     }
 
     // Closed outline: left side forward, far end cap, right side back, the
-    // closing edge is the near end cap.
+    // closing edge is the near end cap. `shift` is where the bar's
+    // centerline runs, left (+) of the picked points; the bends are filleted
+    // so that the CENTERLINE keeps the bending radius.
     const h = Number(params.size) / 2;
-    const elems = buildElements(pts, corners);
+    const shift =
+      params.align === "Left" ? h : params.align === "Right" ? -h : 0;
+    const elems = buildElements(pts, buildCorners(pts, r, shift));
     const outline: PolylineInput = {
       type: "polyline",
       points: [
-        ...toPoints(offsetSide(elems, h)),
-        ...toPoints(reversed(offsetSide(elems, -h))),
+        ...toPoints(offsetSide(elems, shift + h)),
+        ...toPoints(reversed(offsetSide(elems, shift - h))),
       ],
       closed: true,
     };
@@ -134,11 +150,13 @@ type Corner =
   | { kind: "arc"; a: Vec2; b: Vec2; bulge: number; center: Vec2; r: number };
 
 /**
- * Fillet the interior corners with radius r. Greedy along the bar: a corner
- * keeps its bend only when the tangent length fits what's left of the
- * previous segment and the full next segment; otherwise it stays sharp.
+ * Fillet the interior corners so that a line `shift` to the left of the
+ * points bends with radius r0 (shift 0: the points' own line). Greedy along
+ * the bar: a corner keeps its bend only when the tangent length fits what's
+ * left of the previous segment and the full next segment; otherwise it
+ * stays sharp.
  */
-const buildCorners = (pts: Vec2[], r: number): Corner[] => {
+const buildCorners = (pts: Vec2[], r0: number, shift: number): Corner[] => {
   const corners: Corner[] = [];
   let consumedPrev = 0; // previous-corner tangent already on this segment
   for (let i = 1; i < pts.length - 1; i++) {
@@ -165,6 +183,9 @@ const buildCorners = (pts: Vec2[], r: number): Corner[] => {
       sharp();
       continue;
     }
+    const side = Math.sign(crossZ); // +1 left turn (CCW arc), -1 right
+    // A left turn's centre is on the left: the shifted line is inside it.
+    const r = r0 > 0 ? r0 + side * shift : 0;
     const t = r * Math.tan(turn / 2);
     if (r <= 0 || t > lIn - consumedPrev - EPS || t > lOut - EPS) {
       sharp();
@@ -172,7 +193,6 @@ const buildCorners = (pts: Vec2[], r: number): Corner[] => {
     }
     const a = sub(p, scale(dIn, t));
     const b = add(p, scale(dOut, t));
-    const side = Math.sign(crossZ); // +1 left turn (CCW arc), -1 right
     corners.push({
       kind: "arc",
       a,
