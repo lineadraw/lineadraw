@@ -22,6 +22,10 @@ scriptable headlessly. Four ways in, one document model:
   live and undoable. From a script, `connectEditors()` in `lineadraw/sdk`
   reaches the same editors (and runs a whole command module inside one as
   a single undo step). Best for "fix/annotate what I have open".
+  **A drawing the user has OPEN in Linea is edited only this way** — never
+  open, edit and save its file from disk (the window would not show it and
+  its next save would overwrite yours; the SDK's `save()` refuses with
+  `openInApp`). The plugin's `linea-desktop` MCP server is this route.
 - **Blocks and commands**: parametric symbols (`defineBlock`) and editor
   macros (`defineCommand`) are small TypeScript modules that live inside
   documents or in a marketplace repository. Best when the user wants a
