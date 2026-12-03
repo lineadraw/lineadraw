@@ -159,6 +159,8 @@ import { defineCommand } from "lineadraw";
 export default defineCommand({
   id: "@acme/number-texts",
   name: "Number selected texts",
+  version: "1.0.0", // required to publish it in a marketplace
+  requiresEditor: true, // it prompts: headless runs refuse it up front
   description: "Renumbers the selected text objects left to right, starting at a typed number.",
   run: async ({ document, editor }) => {
     if (!editor) throw new Error("Needs the editor (selection + prompt)");
