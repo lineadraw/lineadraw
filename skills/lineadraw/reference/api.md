@@ -104,15 +104,16 @@ doc.addLineTypes([{ name: "FENCE", dashesMm: [12, -3, 0, -3] }]); // >0 dash, <0
 doc.addHatchPatterns([{ name: "TILES", lines: [
   { angle: 0, origin: { x: 0, y: 0 }, deltaX: 0, deltaY: 300 },
   { angle: Math.PI / 2, origin: { x: 0, y: 0 }, deltaX: 0, deltaY: 300 } ] }]);
-doc.updateLineType(name, patch); doc.removeLineType(name);   // same for …HatchPattern
+doc.updateLineTypes([{ id: name, ...patch }]);  // id = current name; `name` renames
+doc.removeLineTypes([name]);                   // same for …HatchPatterns; each call all or nothing
 // Modules (merged by exported id: a matching id REPLACES — that's the update):
 await doc.addBlockDefinitions([src]);          // → merge report; async: block geometry
                                                // definitive on resolve. ALL OR NOTHING: one
                                                // source that doesn't compile throws (code
                                                // "moduleRejected", each failure listed) and
                                                // none are added
-doc.removeBlockDefinition(id);                 // refused while placed / depended on
-await doc.addUserCommands([src]); doc.removeUserCommand(id);
+doc.removeBlockDefinitions([id]);              // refused while placed / depended on
+await doc.addUserCommands([src]); doc.removeUserCommands([id]);
 // Marketplaces (newDrawing/openDrawing `options.marketplaces`, or at runtime):
 await doc.addMarketplaces([{ kind: "github", spec: "owner/repo" }]);  // verifies the catalog
 await doc.searchMarketplaces({ query: "bolt" });  // entries + install status (absent/installed/update)
